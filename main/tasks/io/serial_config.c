@@ -45,12 +45,10 @@ static int camera_command(int argc, char **argv) {
                 value = "http";
             else if (!strcasecmp(value, "rtsp"))
                 value = "rtsp";
-            else if (!strcasecmp(value, "webrtc"))
-                value = "webrtc";
             else if (!strcasecmp(value, "microros"))
                 value = "microros";
             else {
-                puts("ERROR mode must be http, rtsp, webrtc or microros");
+                puts("ERROR mode must be http, rtsp or microros");
                 return 1;
             }
             dst = next.mode;

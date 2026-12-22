@@ -15,17 +15,13 @@ set(APP_SRCS
     "tasks/network/microros/ros_camera.c"
     "tasks/network/rtsp/rtsp_jpeg.c"
     "tasks/network/rtsp/rtsp_server.c"
-    "tasks/network/webrtc/webrtc_camera.c"
 )
 
 idf_component_register(
     SRCS ${APP_SRCS}
-    EMBED_TXTFILES "tasks/network/webrtc/webrtc.html"
     INCLUDE_DIRS "."
     REQUIRES
         console
-        esp_peer
-        esp_h264
         esp32-camera
         micro_ros_espidf_component
         esp_timer

@@ -10,7 +10,7 @@
 
 static const char *TAG = "APP_CAMERA";
 
-static esp_err_t camera_capture_self_test(bool raw_video)
+static esp_err_t camera_capture_self_test(void)
 {
     camera_fb_t *fb = esp_camera_fb_get();
     if (!fb) {
@@ -18,9 +18,8 @@ static esp_err_t camera_capture_self_test(bool raw_video)
         return ESP_FAIL;
     }
 
-    bool valid = raw_video ? fb->format == PIXFORMAT_YUV422 && fb->len == fb->width * fb->height * 2
-                           : fb->format == PIXFORMAT_JPEG && fb->len >= 2 &&
-                             fb->buf[0] == 0xff && fb->buf[1] == 0xd8;
+    bool valid = fb->format == PIXFORMAT_JPEG && fb->len >= 2 &&
+                 fb->buf[0] == 0xff && fb->buf[1] == 0xd8;
     if (!valid) {
         ESP_LOGE(TAG, "Unexpected camera frame, format=%d len=%u",
                  fb->format, (unsigned int)fb->len);
@@ -38,7 +37,6 @@ static esp_err_t camera_capture_self_test(bool raw_video)
 
 esp_err_t camera_init(void)
 {
-    bool raw_video = device_mode("webrtc");
     camera_config_t config = {
         .pin_pwdn       = CAM_PIN_PWDN,
         .pin_reset      = CAM_PIN_RESET,
@@ -63,8 +61,8 @@ esp_err_t camera_init(void)
         .ledc_timer     = LEDC_TIMER_0,
         .ledc_channel   = LEDC_CHANNEL_0,
 
-        .pixel_format   = raw_video ? PIXFORMAT_YUV422 : CAMERA_PIXEL_FORMAT,
-        .frame_size     = raw_video ? CAMERA_WEBRTC_FRAME_SIZE : CAMERA_FRAME_SIZE,
+        .pixel_format   = CAMERA_PIXEL_FORMAT,
+        .frame_size     = CAMERA_FRAME_SIZE,
         // JPEG is compressed by the OV3660 sensor before the frame reaches the ESP32-S3.
         .jpeg_quality   = device_config_get()->quality,
         .fb_count       = 2,
@@ -76,12 +74,6 @@ esp_err_t camera_init(void)
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "esp_camera_init failed: 0x%x", err);
         return err;
-    }
-
-    if (raw_video && !esp_camera_get_psram_mode()) {
-        err = esp_camera_set_psram_mode(true);
-        if (err != ESP_OK)
-            return err;
     }
 
     sensor_t *sensor = esp_camera_sensor_get();
@@ -104,5 +96,5 @@ esp_err_t camera_init(void)
     }
 
     ESP_LOGI(TAG, "Camera init success");
-    return camera_capture_self_test(raw_video);
+    return camera_capture_self_test();
 }

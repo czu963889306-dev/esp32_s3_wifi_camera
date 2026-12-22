@@ -211,7 +211,7 @@ static esp_err_t wifi_init_common(void)
 static void destroy_sta_netif(void)
 {
     if (s_sta_netif) {
-        esp_netif_destroy(s_sta_netif);
+        esp_netif_destroy_default_wifi(s_sta_netif);
         s_sta_netif = NULL;
     }
 }
@@ -246,7 +246,12 @@ static esp_err_t start_sta(wifi_config_t *wifi_config)
                          WIFI_CONNECTED_BIT | WIFI_FAIL_BIT | WIFI_CONFIG_BIT);
 
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, wifi_config));
+    esp_err_t err = esp_wifi_set_config(WIFI_IF_STA, wifi_config);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "Cannot apply saved STA config (%s), falling back to AP", esp_err_to_name(err));
+        destroy_sta_netif();
+        return err;
+    }
     ESP_ERROR_CHECK(esp_wifi_start());
     ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
     ESP_ERROR_CHECK(esp_wifi_set_bandwidth(WIFI_IF_STA, WIFI_BW_HT20));

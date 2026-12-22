@@ -12,8 +12,6 @@ void stream_url_get(char *url, size_t size)
         snprintf(url, size, "http://" IPSTR ":81/", IP2STR(&ip));
     else if (device_mode("rtsp"))
         snprintf(url, size, RTSP_URL_FORMAT, IP2STR(&ip));
-    else if (device_mode("webrtc"))
-        snprintf(url, size, "http://" IPSTR "/webrtc", IP2STR(&ip));
     else if (size)
         url[0] = 0;
 }

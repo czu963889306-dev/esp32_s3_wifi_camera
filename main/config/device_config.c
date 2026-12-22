@@ -39,23 +39,29 @@ bool device_config_resolved_topic(const device_config_t *c, char *out, size_t si
                      c->topic);
     return n >= 0 && (size_t)n < size;
 }
-bool device_config_valid(const device_config_t *c) {
+bool device_config_valid_mode(const char *mode) {
+    return !strcmp(mode, "http") || !strcmp(mode, "microros") || !strcmp(mode, "rtsp");
+}
+bool device_config_valid_agent_ip(const char *address) {
     struct in_addr ip;
+    return inet_pton(AF_INET, address, &ip) == 1 && ntohl(ip.s_addr) != 0 &&
+           ntohl(ip.s_addr) < 0xe0000000U;
+}
+bool device_config_valid_topic(const char *topic) {
+    return valid_ros_path(topic, false);
+}
+bool device_config_valid(const device_config_t *c) {
     if (c->version != 2 || !memchr(c->mode, 0, sizeof(c->mode)) ||
         !memchr(c->agent_ip, 0, sizeof(c->agent_ip)) || !memchr(c->topic, 0, sizeof(c->topic)) ||
         !memchr(c->frame_id, 0, sizeof(c->frame_id)) ||
         !memchr(c->ros_namespace, 0, sizeof(c->ros_namespace)))
         return false;
-    if (strcmp(c->mode, "http") && strcmp(c->mode, "microros") && strcmp(c->mode, "rtsp") &&
-        strcmp(c->mode, "webrtc"))
-        return false;
-    if (inet_pton(AF_INET, c->agent_ip, &ip) != 1 || ntohl(ip.s_addr) == 0 ||
-        ntohl(ip.s_addr) >= 0xe0000000U)
+    if (!device_config_valid_mode(c->mode) || !device_config_valid_agent_ip(c->agent_ip))
         return false;
     if (c->agent_port < 1 || c->agent_port > 65535 || c->fps < 1 || c->fps > 30 ||
         c->quality > 63 || c->domain_id > 232)
         return false;
-    if (!valid_ros_path(c->topic, false) || !valid_ros_path(c->ros_namespace, true) ||
+    if (!device_config_valid_topic(c->topic) || !valid_ros_path(c->ros_namespace, true) ||
         !c->frame_id[0])
         return false;
     for (const char *p = c->frame_id; *p; p++)
@@ -66,7 +72,7 @@ bool device_config_valid(const device_config_t *c) {
 esp_err_t device_config_load(device_config_t *c) {
     *c = (device_config_t){.version = 2,
                            .ros_namespace = "",
-                           .mode = "http",
+                           .mode = "microros",
                            .agent_ip = CONFIG_CAMERA_ROS_AGENT_IP,
                            .topic = CONFIG_CAMERA_ROS_TOPIC,
                            .frame_id = CONFIG_CAMERA_ROS_FRAME_ID,

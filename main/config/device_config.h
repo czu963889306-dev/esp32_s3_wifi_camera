@@ -17,6 +17,9 @@ typedef struct {
 esp_err_t device_config_init(void);
 const device_config_t *device_config_get(void);
 esp_err_t device_config_load(device_config_t *out);
+bool device_config_valid_mode(const char *mode);
+bool device_config_valid_agent_ip(const char *address);
+bool device_config_valid_topic(const char *topic);
 bool device_config_valid(const device_config_t *cfg);
 esp_err_t device_config_save(const device_config_t *cfg);
 bool device_config_resolved_topic(const device_config_t *cfg, char *out, size_t size);

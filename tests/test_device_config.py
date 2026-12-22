@@ -43,18 +43,17 @@ int nvs_set_blob(int h,const char*k,const void*in,size_t n){(void)h;(void)k;asse
 int nvs_get_str(int h,const char*k,char*v,size_t*n){(void)h;(void)k;(void)v;(void)n;return 2;}
 int nvs_get_u16(int h,const char*k,uint16_t*v){(void)h;(void)k;(void)v;return 2;}
 int nvs_commit(int h){(void)h;return 0;}
-int main(void){assert(device_config_init()==0);assert(device_mode("http"));
+int main(void){assert(device_config_init()==0);assert(device_mode("microros"));
 device_config_t c=*device_config_get();assert(c.fps==25);assert(c.ros_namespace[0]==0);assert(!strcmp(c.agent_ip,"192.168.31.69"));
-strcpy(c.mode,"microros");
-assert(device_config_save(&c)==0);assert(device_mode("http"));
-assert(device_config_init()==0);assert(device_mode("microros"));
+assert(c.agent_port==8888);
 strcpy(c.mode,"http");
 assert(device_config_save(&c)==0);assert(device_mode("microros"));
 assert(device_config_init()==0);assert(device_mode("http"));
-strcpy(c.mode,"webrtc");assert(device_config_save(&c)==0);assert(device_config_init()==0);assert(device_mode("webrtc"));
-strcpy(c.mode,"rtsp");c.fps=15;assert(device_config_save(&c)==0);assert(device_mode("webrtc"));
+strcpy(c.mode,"rtsp");c.fps=15;assert(device_config_save(&c)==0);assert(device_mode("http"));
 device_config_t read;assert(device_config_load(&read)==0);assert(!strcmp(read.mode,"rtsp")&&read.fps==15);
 assert(device_config_init()==0);assert(device_mode("rtsp"));
+strcpy(c.mode,"microros");assert(device_config_save(&c)==0);assert(device_mode("rtsp"));
+assert(device_config_init()==0);assert(device_mode("microros"));
 c.fps=0;assert(device_config_save(&c)==1);c.fps=31;assert(device_config_save(&c)==1);c.fps=25;
 c.quality=64;assert(device_config_save(&c)==1);c.quality=12;
 strcpy(c.mode,"invalid");assert(device_config_save(&c)==1);strcpy(c.mode,"http");

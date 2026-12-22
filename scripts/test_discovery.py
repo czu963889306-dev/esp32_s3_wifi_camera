@@ -285,8 +285,6 @@ def print_device(device: Device, handshake: dict[str, Any] | None, stream_status
     print(f"  MAVLink sys/comp: {device.payload.get('mavlink_sys_id', '')}/{device.payload.get('mavlink_comp_id', '')}")
     print(f"  Handshake URL: {device.handshake_url}")
     print(f"  HTTP stream URL: {device.stream_url or 'disabled'}")
-    if device.payload.get("image_transport") == "webrtc":
-        print(f"  WebRTC viewer: http://{device.ip}/webrtc")
     if device.payload.get("image_transport") == "rtsp":
         print(f"  RTSP URL: rtsp://{device.ip}:{device.payload.get('rtsp_port', 8554)}/stream")
 
