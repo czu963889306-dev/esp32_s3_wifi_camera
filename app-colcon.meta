@@ -1,12 +1,16 @@
 {
   "names": {
     "microxrcedds_client": {
-      "cmake-args": ["-DUCLIENT_UDP_TRANSPORT_MTU=1400"]
+      "cmake-args": [
+        "-DUCLIENT_UDP_TRANSPORT_MTU=1400",
+        "-DUCLIENT_MIN_HEARTBEAT_TIME_INTERVAL=10"
+      ]
     },
     "rmw_microxrcedds": {
       "cmake-args": [
         "-DRMW_UXRCE_TRANSPORT=udp",
-        "-DRMW_UXRCE_STREAM_HISTORY=8",
+        "-DRMW_UXRCE_STREAM_HISTORY_INPUT=4",
+        "-DRMW_UXRCE_STREAM_HISTORY_OUTPUT=32",
         "-DRMW_UXRCE_MAX_NODES=1",
         "-DRMW_UXRCE_MAX_PUBLISHERS=1",
         "-DRMW_UXRCE_TOPIC_NAME_MAX_LENGTH=164",

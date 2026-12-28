@@ -45,7 +45,7 @@ int nvs_get_u16(int h,const char*k,uint16_t*v){(void)h;(void)k;(void)v;return 2;
 int nvs_commit(int h){(void)h;return 0;}
 int main(void){assert(device_config_init()==0);assert(device_mode("microros"));
 device_config_t c=*device_config_get();assert(c.fps==25);assert(c.ros_namespace[0]==0);assert(!strcmp(c.agent_ip,"192.168.31.69"));
-assert(c.agent_port==8888);
+assert(c.agent_port==8888 && c.quality==12);
 strcpy(c.mode,"http");
 assert(device_config_save(&c)==0);assert(device_mode("microros"));
 assert(device_config_init()==0);assert(device_mode("http"));

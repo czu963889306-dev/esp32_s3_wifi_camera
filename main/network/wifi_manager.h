@@ -13,6 +13,7 @@ esp_err_t wifi_manager_clear_sta(void);
 esp_err_t wifi_manager_enter_config_mode(void);
 bool wifi_manager_is_ap_mode(void);
 bool wifi_manager_is_connected(void);
+unsigned wifi_manager_disconnect_count(void);
 const char *wifi_manager_get_mode_name(void);
 const char *wifi_manager_get_device_name(void);
 esp_ip4_addr_t wifi_manager_get_ip(void);

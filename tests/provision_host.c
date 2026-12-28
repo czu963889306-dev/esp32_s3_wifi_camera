@@ -78,12 +78,13 @@ typedef struct {
 } httpd_req_t;
 typedef esp_err_t (*handler_t)(httpd_req_t *);
 typedef struct { const char *uri; int method; handler_t handler; void *user_ctx; } httpd_uri_t;
-typedef struct { int stack_size, max_uri_handlers; } httpd_config_t;
+typedef struct { int stack_size, max_uri_handlers, max_open_sockets; bool lru_purge_enable; } httpd_config_t;
 enum { HTTP_GET, HTTP_POST, HTTPD_500_INTERNAL_SERVER_ERROR = 500 };
 #define HTTPD_DEFAULT_CONFIG() ((httpd_config_t){0})
 #define HTTPD_RESP_USE_STRLEN (-1)
 #define HTTPD_SOCK_ERR_TIMEOUT (-2)
 static handler_t get_page, post_form;
+static int httpd_stop(httpd_handle_t server) { return ESP_OK; }
 static int httpd_start(httpd_handle_t *server, httpd_config_t *cfg) {
     *server = &get_page;
     return ESP_OK;

@@ -3,9 +3,8 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
-#include <string.h>
-
-#include "esp_camera.h"
+#include "platform/camera_init.h"
+#include "esp_timer.h"
 #include "esp_err.h"
 #include "esp_log.h"
 
@@ -16,11 +15,8 @@ static const char *TAG = "WEB_MJPEG";
 static const char *STREAM_CONTENT_TYPE =
     "multipart/x-mixed-replace;boundary=" STREAM_BOUNDARY;
 
-static const char *STREAM_BOUNDARY_LINE =
-    "\r\n--" STREAM_BOUNDARY "\r\n";
-
-static const char *STREAM_PART_HEADER =
-    "Content-Type: image/jpeg\r\n\r\n";
+static const char FRAME_HEADER[] =
+    "\r\n--" STREAM_BOUNDARY "\r\nContent-Type: image/jpeg\r\n\r\n";
 
 static esp_err_t stream_handler(httpd_req_t *req)
 {
@@ -34,49 +30,34 @@ static esp_err_t stream_handler(httpd_req_t *req)
 
     ESP_LOGI(TAG, "MJPEG client connected");
 
-    TickType_t last = xTaskGetTickCount();
-    while (true) {
-        camera_fb_t *fb = esp_camera_fb_get();
-
+    const unsigned fps = device_config_get()->fps;
+    const int64_t period_us = (1000000 + fps - 1) / fps;
+    int64_t next_us = 0;
+    int64_t last_ok_us = esp_timer_get_time();
+    while (res == ESP_OK) {
+        int64_t now = esp_timer_get_time();
+        if (now < next_us) {
+            TickType_t ticks = pdMS_TO_TICKS((next_us - now) / 1000);
+            vTaskDelay(ticks ? ticks : 1);
+            continue;
+        }
+        camera_fb_t *fb = camera_frame_get();
         if (!fb) {
-            ESP_LOGE(TAG, "Camera capture failed during stream");
-            return ESP_FAIL;
+            // Keep the client through a camera restart, but do not occupy
+            // the only HTTP streaming connection indefinitely.
+            if (esp_timer_get_time() - last_ok_us >= 15000000) {
+                ESP_LOGW(TAG, "No video for 15 s, closing stream");
+                return ESP_FAIL;
+            }
+            continue;
         }
-
-        if (fb->format != PIXFORMAT_JPEG || fb->len < 2 ||
-            fb->buf[0] != 0xff || fb->buf[1] != 0xd8) {
-            ESP_LOGE(TAG, "Camera returned a non-JPEG frame: format=%d len=%u",
-                     fb->format, (unsigned int)fb->len);
-            esp_camera_fb_return(fb);
-            return ESP_FAIL;
+        next_us = esp_timer_get_time() + period_us;
+        res = httpd_resp_send_chunk(req, FRAME_HEADER, sizeof(FRAME_HEADER) - 1);
+        if (res == ESP_OK) {
+            res = httpd_resp_send_chunk(req, (const char *)fb->buf, fb->len);
         }
-
-        res = httpd_resp_send_chunk(req, STREAM_BOUNDARY_LINE, strlen(STREAM_BOUNDARY_LINE));
-        if (res != ESP_OK) {
-            esp_camera_fb_return(fb);
-            break;
-        }
-
-        res = httpd_resp_send_chunk(req, STREAM_PART_HEADER, strlen(STREAM_PART_HEADER));
-        if (res != ESP_OK) {
-            esp_camera_fb_return(fb);
-            break;
-        }
-
-        // The OV3660 has already JPEG-compressed this frame. Send it directly;
-        // do not run the esp32-camera software converter on the ESP32-S3.
-        res = httpd_resp_send_chunk(req, (const char *)fb->buf, fb->len);
-        if (res != ESP_OK) {
-            esp_camera_fb_return(fb);
-            break;
-        }
-
-        esp_camera_fb_return(fb);
-        vTaskDelayUntil(&last, pdMS_TO_TICKS(1000 / device_config_get()->fps));
-
-        if (res != ESP_OK) {
-            break;
-        }
+        camera_frame_return(fb);
+        last_ok_us = esp_timer_get_time();
     }
 
     ESP_LOGW(TAG, "MJPEG client disconnected");
@@ -90,7 +71,10 @@ httpd_handle_t start_webserver(void)
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.server_port = 81;
     config.ctrl_port = 32769;
-    config.max_uri_handlers = 4;
+    config.max_uri_handlers = 1;
+    config.max_open_sockets = 1;
+    config.lru_purge_enable = true;
+    config.send_wait_timeout = 2;
     config.stack_size = 8192;
 
     esp_err_t ret = httpd_start(&server, &config);
@@ -106,7 +90,12 @@ httpd_handle_t start_webserver(void)
         .user_ctx = NULL
     };
 
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &root_stream_uri));
+    ret = httpd_register_uri_handler(server, &root_stream_uri);
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "Cannot register stream handler: %s", esp_err_to_name(ret));
+        httpd_stop(server);
+        return NULL;
+    }
 
     ESP_LOGI(TAG, "HTTP MJPEG stream started: http://<ESP32_IP>:%d/", config.server_port);
     return server;

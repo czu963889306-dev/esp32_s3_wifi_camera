@@ -2,7 +2,7 @@
 #include "rtsp_server.h"
 
 #include "config/device_config.h"
-#include "esp_camera.h"
+#include "platform/camera_init.h"
 #include "esp_log.h"
 #include "esp_random.h"
 #include "esp_timer.h"
@@ -73,14 +73,11 @@ static bool number(const char *s, unsigned *value) {
     *value = v;
     return true;
 }
-static bool send_frame(int fd, uint8_t channel, uint16_t *sequence, uint32_t ssrc) {
-    camera_fb_t *fb = esp_camera_fb_get();
-    if (!fb)
-        return true;
+static bool send_frame(int fd, uint8_t channel, uint16_t *sequence, uint32_t ssrc,
+                       const camera_fb_t *fb) {
     jpeg_scan_t j;
-    if (fb->format != PIXFORMAT_JPEG || !rtsp_jpeg_parse(fb->buf, fb->len, &j)) {
+    if (!rtsp_jpeg_parse(fb->buf, fb->len, &j)) {
         ESP_LOGW(TAG, "Unsupported JPEG layout");
-        esp_camera_fb_return(fb);
         return true;
     }
     uint32_t stamp =
@@ -126,7 +123,6 @@ static bool send_frame(int fd, uint8_t channel, uint16_t *sequence, uint32_t ssr
         ok = send_all(fd, packet, h + n);
         offset += n;
     }
-    esp_camera_fb_return(fb);
     return ok;
 }
 static void client_loop(int fd) {
@@ -136,12 +132,18 @@ static void client_loop(int fd) {
     uint8_t channel = 0;
     uint16_t sequence = esp_random();
     uint32_t ssrc = esp_random(), session = esp_random();
+    const unsigned fps = device_config_get()->fps;
+    const int64_t period_us = (1000000 + fps - 1) / fps;
     int64_t next = 0, last = esp_timer_get_time();
     while (alive && esp_timer_get_time() - last < 60000000) {
         fd_set readset;
         FD_ZERO(&readset);
         FD_SET(fd, &readset);
-        struct timeval wait = {.tv_usec = 10000};
+        // Wait for a command or the next frame deadline, whichever comes first.
+        int64_t wait_us = playing ? next - esp_timer_get_time() : 200000;
+        if (wait_us > 200000)
+            wait_us = 200000;
+        struct timeval wait = {.tv_usec = wait_us > 0 ? wait_us : 0};
         int ready = select(fd + 1, &readset, NULL, NULL, &wait);
         if (ready < 0)
             break;
@@ -275,10 +277,13 @@ static void client_loop(int fd) {
         }
         int64_t now = esp_timer_get_time();
         if (alive && playing && now >= next) {
-            next = now + 1000000 / device_config_get()->fps;
-            alive = send_frame(fd, channel, &sequence, ssrc);
+            camera_fb_t *fb = camera_frame_get();
+            next = esp_timer_get_time() + period_us;
+            if (fb) {
+                alive = send_frame(fd, channel, &sequence, ssrc, fb);
+                camera_frame_return(fb);
+            }
         }
-        vTaskDelay(1);
     }
 }
 static void server_task(void *arg) {

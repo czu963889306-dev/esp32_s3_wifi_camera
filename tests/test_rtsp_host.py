@@ -16,7 +16,7 @@ class RtspTests(unittest.TestCase):
             p = pathlib.Path(tmp)
             headers = {
                 'esp_err.h': '#define ESP_OK 0\n#define ESP_FAIL -1\n#define ESP_ERR_NO_MEM -2\ntypedef int esp_err_t;\n',
-                'esp_camera.h': '#include <stdint.h>\n#include <stddef.h>\n#include <sys/time.h>\n#define PIXFORMAT_JPEG 1\ntypedef struct {int format; uint8_t *buf; size_t len; struct timeval timestamp;} camera_fb_t;\ncamera_fb_t *esp_camera_fb_get(void);\nvoid esp_camera_fb_return(camera_fb_t *fb);\n',
+                'esp_camera.h': '#include <stdint.h>\n#include <stddef.h>\n#include <sys/time.h>\n#define PIXFORMAT_JPEG 1\ntypedef struct {int format; uint8_t *buf; size_t len; struct timeval timestamp;} camera_fb_t;\n',
                 'esp_timer.h': '#include <stdint.h>\nint64_t esp_timer_get_time(void);\n',
                 'esp_random.h': '#include <stdint.h>\nuint32_t esp_random(void);\n',
                 'esp_log.h': '#define ESP_LOGW(...) ((void)0)\n#define ESP_LOGI(...) ((void)0)\n',
@@ -33,7 +33,7 @@ class RtspTests(unittest.TestCase):
             (p/'frame.jpg').write_bytes(jpeg.tobytes())
             (p/'host.c').write_text(r'''
 #include "config/device_config.h"
-#include "esp_camera.h"
+#include "platform/camera_init.h"
 #include "tasks/network/rtsp/rtsp_jpeg.h"
 #include "tasks/network/rtsp/rtsp_server.h"
 #include <time.h>
@@ -46,8 +46,17 @@ const device_config_t *device_config_get(void){return &cfg;}
 int64_t esp_timer_get_time(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return (int64_t)t.tv_sec*1000000+t.tv_nsec/1000;}
 uint32_t esp_random(void){return rand();}
 static camera_fb_t fb;
-camera_fb_t *esp_camera_fb_get(void){int64_t t=esp_timer_get_time();fb.timestamp.tv_sec=t/1000000;fb.timestamp.tv_usec=t%1000000;return &fb;}
-void esp_camera_fb_return(camera_fb_t *f){(void)f;}
+static bool borrowed;
+camera_fb_t *camera_frame_get(void){
+    static int64_t previous;
+    int64_t t=esp_timer_get_time();
+    if(borrowed || t-previous<40000) abort();
+    previous=t;
+    borrowed=true;
+    fb.timestamp.tv_sec=t/1000000;fb.timestamp.tv_usec=t%1000000;
+    return &fb;
+}
+void camera_frame_return(camera_fb_t *f){if(!borrowed || f!=&fb) abort();borrowed=false;}
 void vTaskDelay(int ms){usleep(ms*1000);}
 static void (*task)(void*);static void *arg;
 static void *run(void *ignored){(void)ignored;task(arg);return NULL;}

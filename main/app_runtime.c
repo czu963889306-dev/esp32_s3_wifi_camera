@@ -3,6 +3,8 @@
 #include "esp_err.h"
 #include "esp_log.h"
 #include "nvs_flash.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 
 #include "config/device_config.h"
 #include "network/udp_discovery.h"
@@ -16,7 +18,18 @@
 #include "tasks/network/provision/web_config.h"
 #include "tasks/network/rtsp/rtsp_server.h"
 
-static const char *TAG = "GC0308_STREAM";
+static const char *TAG = "APP_RUNTIME";
+
+static esp_err_t start_stream(void)
+{
+    if (device_mode("http")) {
+        return start_webserver() ? ESP_OK : ESP_FAIL;
+    }
+    if (device_mode("rtsp")) {
+        return rtsp_server_start();
+    }
+    return ros_camera_start();
+}
 
 void app_runtime_startup(void)
 {
@@ -37,21 +50,17 @@ void app_runtime_startup(void)
 
     ESP_ERROR_CHECK(wifi_manager_start());
     ESP_ERROR_CHECK(i2c_slave_comm_start());
-    ESP_ERROR_CHECK(camera_init());
 
     if (!start_config_webserver()) {
         ESP_LOGW(TAG, "Wi-Fi config webserver not started");
     }
 
-    if (device_mode("http")) {
-        if (!start_webserver()) {
-            ESP_LOGE(TAG, "HTTP stream failed to start");
-        }
-    } else if (device_mode("rtsp")) {
-        ESP_ERROR_CHECK(rtsp_server_start());
-    } else if (device_mode("microros")) {
-        ESP_ERROR_CHECK(ros_camera_start());
-    }
-
     ESP_ERROR_CHECK(udp_discovery_start());
+
+    camera_start();
+    while ((ret = start_stream()) != ESP_OK) {
+        ESP_LOGW(TAG, "Stream startup failed (%s), retry in 5 s", esp_err_to_name(ret));
+        vTaskDelay(pdMS_TO_TICKS(5000));
+    }
+    camera_capture_loop();
 }

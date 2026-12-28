@@ -392,6 +392,8 @@ httpd_handle_t start_config_webserver(void)
 
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.max_uri_handlers = 24;
+    config.max_open_sockets = 4;
+    config.lru_purge_enable = true;
     config.stack_size = 8192;
 
     esp_err_t ret = httpd_start(&server, &config);
@@ -451,16 +453,22 @@ httpd_handle_t start_config_webserver(void)
             .handler = captive_probe_handler,
             .user_ctx = NULL,
         };
-        ESP_ERROR_CHECK(httpd_register_uri_handler(server, &probe_uri));
+        if (httpd_register_uri_handler(server, &probe_uri) != ESP_OK) {
+            httpd_stop(server);
+            return NULL;
+        }
     }
 
+    const httpd_uri_t *routes[] = {
+        &index_uri, &wifi_uri, &param_uri, &handshake_uri, &api_handshake_uri
+    };
+    for (size_t i = 0; i < sizeof(routes) / sizeof(routes[0]); ++i) {
+        if (httpd_register_uri_handler(server, routes[i]) != ESP_OK) {
+            httpd_stop(server);
+            return NULL;
+        }
+    }
     captive_dns_start();
-
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &index_uri));
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &wifi_uri));
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &param_uri));
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &handshake_uri));
-    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &api_handshake_uri));
 
     ESP_LOGI(TAG, "Wi-Fi config webserver started, handshake API enabled");
     return server;
